@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { sql } from "./db";
 import { WAITLIST_MARKETPLACES, type WaitlistMarketplaceId } from "./profit";
 
@@ -20,7 +20,23 @@ export type WaitlistResult =
   | { ok: true; token: string }
   | { ok: false; status: number; error: string };
 
+function digest(value: string): Buffer {
+  return createHash("sha256").update(value).digest();
+}
+
+// The custom-domain proxy forwards each visitor's address with a shared token.
+function proxiedClientIp(request: Request): string {
+  const expected = process.env.FLIPLEDGER_PROXY_TOKEN?.trim() ?? "";
+  const sent = request.headers.get("x-flipledger-proxy") ?? "";
+  if (expected === "" || sent === "" || !timingSafeEqual(digest(sent), digest(expected))) {
+    return "";
+  }
+  return request.headers.get("x-flipledger-client-ip")?.trim() ?? "";
+}
+
 export function clientKey(request: Request): string {
+  const proxied = proxiedClientIp(request);
+  if (proxied !== "") return proxied.slice(0, 80);
   const forwarded = request.headers.get("x-forwarded-for") ?? "";
   const ip = forwarded.split(",")[0]?.trim() || "unknown";
   return ip.slice(0, 80);
