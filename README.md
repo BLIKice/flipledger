@@ -37,6 +37,8 @@ The published app uses Postgres via `DATABASE_URL`. Schema lives in `migrations/
 npm run build
 ```
 
+Grok Build publishes the copy in `flipledger-live/`, which is a new app folder so this account can host FlipLedger without changing the earlier `flipledger-e0de` deployment.
+
 ## Privacy
 
 The brand is anonymous. There is no founder name, bio, or photo. Public stats expose counts only.
