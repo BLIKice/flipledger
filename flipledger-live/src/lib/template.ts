@@ -1,6 +1,6 @@
 import { MILEAGE_RATE } from "./profit";
 
-export const TEMPLATE_FILENAME = "FlipLedger-Reseller-Profit-Tracker.csv";
+export const TEMPLATE_FILENAME = "FlipCogs-Reseller-Profit-Tracker.csv";
 
 export function resellerTemplateCsv(): string {
   const header = [
@@ -135,7 +135,7 @@ export function resellerTemplateCsv(): string {
 
   const notes = [
     "",
-    "How to use this FlipLedger template",
+    "How to use this FlipCogs template",
     "1. Replace the example rows with your own flips. Keep one item per row.",
     "2. Fee Rate guide: eBay 0.1325, Mercari 0.10, Poshmark 0.20, FB Marketplace Shipped 0.10, FB Marketplace / Local Cash 0, Kijiji 0.",
     `3. Mileage Deduction = Miles Driven x Mileage Rate. Current IRS business rate used here: ${MILEAGE_RATE.toFixed(2)} per mile (Jul 1-Dec 31 2026).`,

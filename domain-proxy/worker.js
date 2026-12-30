@@ -1,4 +1,4 @@
-// Serves FlipLedger on your own domain while the app keeps running on its current host.
+// Serves FlipCogs on flipcogs.com while the app keeps running on its current host.
 
 const UPSTREAM = "https://flipledger-8597.apps.grok.bot";
 const VISITOR_PARAM = "fl_ip";
@@ -7,8 +7,39 @@ function rewrite(text, origin) {
   return text.split(UPSTREAM).join(origin);
 }
 
+// Keep a private copy of each accepted signup in the owner's own Cloudflare
+// storage, so the owner can get the list without handling any secret.
+async function keepSignup(env, rawBody) {
+  if (!env.WAITLIST) return;
+  let data;
+  try {
+    data = JSON.parse(rawBody);
+  } catch {
+    return;
+  }
+  const email = typeof data?.email === "string" ? data.email.trim().toLowerCase() : "";
+  if (!email || email.length > 254) return;
+  const marketplaces = Array.isArray(data.marketplaces)
+    ? data.marketplaces.filter((m) => typeof m === "string").slice(0, 10)
+    : [];
+  const source =
+    typeof data.source === "string" && data.source.trim() !== ""
+      ? data.source.trim().toLowerCase().slice(0, 40)
+      : "direct";
+  const existing = await env.WAITLIST.get(`signup:${email}`, "json");
+  const record = {
+    email,
+    foundingMember: data.foundingMember === true || existing?.foundingMember === true,
+    marketplaces,
+    source: existing?.source && existing.source !== "direct" ? existing.source : source,
+    createdAt: existing?.createdAt ?? new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  await env.WAITLIST.put(`signup:${email}`, JSON.stringify(record));
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const incoming = new URL(request.url);
     const target = new URL(incoming.pathname + incoming.search, UPSTREAM);
     if (target.origin !== UPSTREAM) {
@@ -26,7 +57,8 @@ export default {
     // the host leaves alone; the app uses it only for that rate limit.
     const clientIp = (request.headers.get("cf-connecting-ip") ?? "").trim();
     target.searchParams.delete(VISITOR_PARAM);
-    if (clientIp !== "" && request.method === "POST" && incoming.pathname === "/api/waitlist") {
+    const isSignup = request.method === "POST" && incoming.pathname === "/api/waitlist";
+    if (clientIp !== "" && isSignup) {
       target.searchParams.set(VISITOR_PARAM, clientIp);
       if (env.FLIPLEDGER_PROXY_TOKEN) {
         headers.set("x-flipledger-proxy", env.FLIPLEDGER_PROXY_TOKEN);
@@ -35,12 +67,17 @@ export default {
     }
 
     const hasBody = request.method !== "GET" && request.method !== "HEAD";
+    const rawBody = hasBody ? await request.text() : undefined;
     const upstream = await fetch(target, {
       method: request.method,
       headers,
-      body: hasBody ? request.body : undefined,
+      body: rawBody,
       redirect: "manual",
     });
+
+    if (isSignup && upstream.ok && rawBody) {
+      ctx.waitUntil(keepSignup(env, rawBody).catch(() => undefined));
+    }
 
     const out = new Headers(upstream.headers);
     for (const name of ["location", "refresh", "link"]) {

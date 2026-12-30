@@ -9,10 +9,40 @@ const RATE_MAX = 8;
 
 const hits = globalThis as unknown as { waitlistHits?: Map<string, number[]> };
 
+// Signup sources the stats report by name. Anything else becomes "other",
+// and a visit with no tag becomes "direct".
+export const SIGNUP_SOURCES = [
+  "reddit",
+  "facebook",
+  "x",
+  "instagram",
+  "tiktok",
+  "youtube",
+  "discord",
+  "craigslist",
+  "offerup",
+] as const;
+const SOURCE_ALIASES: Record<string, string> = {
+  twitter: "x",
+  "x.com": "x",
+  fb: "facebook",
+  ig: "instagram",
+  yt: "youtube",
+};
+
+export function normalizeSource(value: unknown): string {
+  if (typeof value !== "string") return "direct";
+  const raw = value.trim().toLowerCase().slice(0, 40);
+  if (raw === "") return "direct";
+  const mapped = SOURCE_ALIASES[raw] ?? raw;
+  return (SIGNUP_SOURCES as readonly string[]).includes(mapped) ? mapped : "other";
+}
+
 export type WaitlistInput = {
   email: string;
   marketplaces: WaitlistMarketplaceId[];
   foundingMember: boolean;
+  source: string;
   website?: string;
 };
 
@@ -89,7 +119,8 @@ export function parseWaitlistBody(
     ),
   ];
   const foundingMember = data.foundingMember === true;
-  return { email, marketplaces, foundingMember };
+  const source = normalizeSource(data.source);
+  return { email, marketplaces, foundingMember, source };
 }
 
 export async function saveSignup(input: WaitlistInput): Promise<string> {
@@ -104,16 +135,24 @@ export async function saveSignup(input: WaitlistInput): Promise<string> {
        set marketplaces = $2,
            founding_member = founding_member or $3,
            download_token = $4,
+           source = case when source = 'direct' then $5 else source end,
            updated_at = now()
        where email = $1`,
-      [input.email, JSON.stringify(input.marketplaces), input.foundingMember, token],
+      [input.email, JSON.stringify(input.marketplaces), input.foundingMember, token, input.source],
     );
     return token;
   }
   await sql(
-    `insert into waitlist_signups (id, email, marketplaces, founding_member, download_token)
-     values ($1, $2, $3, $4, $5)`,
-    [randomUUID(), input.email, JSON.stringify(input.marketplaces), input.foundingMember, token],
+    `insert into waitlist_signups (id, email, marketplaces, founding_member, download_token, source)
+     values ($1, $2, $3, $4, $5, $6)`,
+    [
+      randomUUID(),
+      input.email,
+      JSON.stringify(input.marketplaces),
+      input.foundingMember,
+      token,
+      input.source,
+    ],
   );
   return token;
 }
@@ -156,9 +195,19 @@ export async function waitlistStats() {
       }
     }
   }
+  const sourceRows = await sql<{ source: string; n: string }>(
+    "select source, count(*)::text as n from waitlist_signups group by source",
+  );
+  const sources: Record<string, number> = { direct: 0, other: 0 };
+  for (const name of SIGNUP_SOURCES) sources[name] = 0;
+  for (const row of sourceRows) {
+    const key = row.source in sources ? row.source : "other";
+    sources[key] += Number(row.n);
+  }
   return {
     totalSignups: Number(totals[0]?.total ?? 0),
     foundingMemberInterest: Number(totals[0]?.founding ?? 0),
     marketplaces,
+    sources,
   };
 }

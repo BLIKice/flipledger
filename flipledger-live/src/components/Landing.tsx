@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
   SAMPLE_FLIPS,
   SAMPLE_UNSOLD,
@@ -45,6 +45,17 @@ export function Landing() {
   const [message, setMessage] = useState("");
   const [downloadUrl, setDownloadUrl] = useState("");
 
+  // Remember where this visit came from (?ref= or ?utm_source=) for the signup.
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const tag = params.get("ref") ?? params.get("utm_source");
+      if (tag && tag.trim() !== "") sessionStorage.setItem("flipcogs-source", tag.trim().slice(0, 40));
+    } catch {
+      // Storage can be unavailable; the signup then counts as direct.
+    }
+  }, []);
+
   const rows = useMemo(() => flips.map(computeFlip), [flips]);
   const summary = useMemo(() => summarize(flips), [flips]);
   const unsoldValue = SAMPLE_UNSOLD.reduce((sum, item) => sum + item.cogs, 0);
@@ -73,7 +84,7 @@ export function Landing() {
   }
 
   function exportCsv() {
-    downloadBlob("FlipLedger-live-profit.csv", flipsToCsv(flips), "text/csv;charset=utf-8");
+    downloadBlob("FlipCogs-live-profit.csv", flipsToCsv(flips), "text/csv;charset=utf-8");
   }
 
   function toggleMarket(id: WaitlistMarketplaceId) {
@@ -86,6 +97,14 @@ export function Landing() {
     event.preventDefault();
     setStatus("saving");
     setMessage("");
+    let source = "";
+    try {
+      const params = new URLSearchParams(window.location.search);
+      source =
+        params.get("ref") ?? params.get("utm_source") ?? sessionStorage.getItem("flipcogs-source") ?? "";
+    } catch {
+      source = "";
+    }
     try {
       const response = await fetch("/api/waitlist", {
         method: "POST",
@@ -94,6 +113,7 @@ export function Landing() {
           email,
           marketplaces: markets,
           foundingMember: founding,
+          source,
           website,
         }),
       });
@@ -105,11 +125,11 @@ export function Landing() {
       }
       setDownloadUrl(data.downloadUrl);
       setStatus("done");
-      setMessage("You're on the list. Your free FlipLedger template is ready.");
+      setMessage("You're on the list. Your free FlipCogs template is ready.");
       const file = await fetch(data.downloadUrl);
       if (file.ok) {
         const csv = await file.text();
-        downloadBlob("FlipLedger-Reseller-Profit-Tracker.csv", csv, "text/csv;charset=utf-8");
+        downloadBlob("FlipCogs-Reseller-Profit-Tracker.csv", csv, "text/csv;charset=utf-8");
       }
     } catch {
       setStatus("error");
@@ -122,7 +142,7 @@ export function Landing() {
       <header className="nav">
         <a className="brand" href="#top">
           <span className="brand-mark" aria-hidden="true" />
-          FlipLedger
+          FlipCogs
         </a>
         <nav className="nav-links" aria-label="Primary">
           <a href="#calculator">Calculator</a>
@@ -140,7 +160,7 @@ export function Landing() {
           <h1>Know your real net profit on every flip — without fighting a spreadsheet.</h1>
           <p className="lede">
             eBay, Facebook Marketplace, Mercari, Poshmark, Kijiji, and local cash all take a
-            different cut. FlipLedger tracks COGS, fees, shipping, and miles so the number you
+            different cut. FlipCogs tracks COGS, fees, shipping, and miles so the number you
             keep is the number you see.
           </p>
           <div className="hero-actions">
@@ -486,7 +506,7 @@ export function Landing() {
               </p>
               <p>
                 Waitlist only. No payment is collected yet. Check the box if you would pay $29
-                when the full automated FlipLedger app launches.
+                when the full automated FlipCogs app launches.
               </p>
               <a className="btn btn-primary" href="#waitlist">
                 Reserve founding interest
@@ -500,7 +520,7 @@ export function Landing() {
             <p className="eyebrow">Waitlist + free template</p>
             <h2>Join the list. Download the tracker now.</h2>
             <p>
-              Email is required. Marketplace checkboxes are optional. FlipLedger is an anonymous
+              Email is required. Marketplace checkboxes are optional. FlipCogs is an anonymous
               product preview.
             </p>
           </div>
@@ -575,7 +595,7 @@ export function Landing() {
       </main>
 
       <footer className="footer">
-        <p>FlipLedger · Anonymous product preview for reseller profit tracking.</p>
+        <p>FlipCogs · Anonymous product preview for reseller profit tracking.</p>
         <p>Fee rates and the IRS mileage figure are estimates for planning, not tax advice.</p>
       </footer>
     </div>
