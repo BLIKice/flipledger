@@ -34,12 +34,22 @@ function proxiedClientIp(request: Request): string {
   return request.headers.get("x-flipledger-client-ip")?.trim() ?? "";
 }
 
-export function clientKey(request: Request): string {
+// Hosting sets x-vercel-forwarded-for / x-real-ip itself and overwrites any
+// x-forwarded-for a caller sends, so those are the trustworthy values. A caller
+// can still spoof them only by reaching the app through a path that sets them.
+function platformClientIp(request: Request): string {
+  for (const name of ["x-vercel-forwarded-for", "x-real-ip", "x-forwarded-for"]) {
+    const value = request.headers.get(name)?.split(",")[0]?.trim() ?? "";
+    if (value !== "") return value;
+  }
+  return "";
+}
+
+export function clientKey(request: Request, forwardedVisitor = ""): string {
   const proxied = proxiedClientIp(request);
   if (proxied !== "") return proxied.slice(0, 80);
-  const forwarded = request.headers.get("x-forwarded-for") ?? "";
-  const ip = forwarded.split(",")[0]?.trim() || "unknown";
-  return ip.slice(0, 80);
+  if (forwardedVisitor !== "") return `proxy:${forwardedVisitor}`.slice(0, 80);
+  return (platformClientIp(request) || "unknown").slice(0, 80);
 }
 
 export function rateLimit(key: string): boolean {

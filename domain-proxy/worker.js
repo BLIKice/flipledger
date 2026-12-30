@@ -1,6 +1,7 @@
 // Serves FlipLedger on your own domain while the app keeps running on its current host.
 
 const UPSTREAM = "https://flipledger-8597.apps.grok.bot";
+const VISITOR_PARAM = "fl_ip";
 
 function rewrite(text, origin) {
   return text.split(UPSTREAM).join(origin);
@@ -19,10 +20,18 @@ export default {
     headers.delete("accept-encoding");
     headers.delete("x-flipledger-proxy");
     headers.delete("x-flipledger-client-ip");
-    const clientIp = request.headers.get("cf-connecting-ip");
-    if (env.FLIPLEDGER_PROXY_TOKEN && clientIp) {
-      headers.set("x-flipledger-proxy", env.FLIPLEDGER_PROXY_TOKEN);
-      headers.set("x-flipledger-client-ip", clientIp);
+    // Cloudflare sets cf-connecting-ip to the real visitor. The app host replaces
+    // x-forwarded-for with this Worker's own address, so every visitor would share
+    // one signup rate limit. Carry the visitor address in the query string, which
+    // the host leaves alone; the app uses it only for that rate limit.
+    const clientIp = (request.headers.get("cf-connecting-ip") ?? "").trim();
+    target.searchParams.delete(VISITOR_PARAM);
+    if (clientIp !== "" && request.method === "POST" && incoming.pathname === "/api/waitlist") {
+      target.searchParams.set(VISITOR_PARAM, clientIp);
+      if (env.FLIPLEDGER_PROXY_TOKEN) {
+        headers.set("x-flipledger-proxy", env.FLIPLEDGER_PROXY_TOKEN);
+        headers.set("x-flipledger-client-ip", clientIp);
+      }
     }
 
     const hasBody = request.method !== "GET" && request.method !== "HEAD";

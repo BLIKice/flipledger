@@ -1,8 +1,9 @@
 # FlipLedger custom domain
 
-This Cloudflare Worker serves the live FlipLedger app on your own domain. The app and its waitlist database stay where they are.
+This Cloudflare Worker serves the live FlipLedger app on flipcogs.com. The app and its waitlist database stay where they are.
 
-1. Add your domain to a Cloudflare account.
-2. In `wrangler.toml`, uncomment `routes` and put in your domain.
-3. From this folder, run `npx wrangler deploy`.
-4. Run `npx wrangler secret put FLIPLEDGER_PROXY_TOKEN` and enter the same token the FlipLedger app uses. This lets the signup rate limit tell visitors apart.
+For each waitlist signup, the Worker adds the visitor's address, from Cloudflare's `cf-connecting-ip`, to the request as `?fl_ip=`. The app uses that only to apply its signup rate limit per visitor. Without it, every visitor arriving through this Worker would share one limit.
+
+No secret is required. If the Worker has a `FLIPLEDGER_PROXY_TOKEN` secret that matches the app's, the Worker also sends the address in signed headers, and the app prefers those.
+
+Deploy from this folder with `npx wrangler deploy`.
