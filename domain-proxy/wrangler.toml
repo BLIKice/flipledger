@@ -1,0 +1,11 @@
+name = "flipledger-domain"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+# Private copy of accepted waitlist signups, readable only inside the owner's Cloudflare account.
+[[kv_namespaces]]
+binding = "WAITLIST"
+id = "9ab21522af364cb5973013f8eb23a64a"
+
+# Custom domains flipcogs.com and www.flipcogs.com are attached to this Worker.
